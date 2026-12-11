@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+
+# 模型权重 (~9GB)
+server/models/
+
+# 测试音频/临时文件
+*.wav
+*.pcm
+*.aiff
+*.pyc
+.DS_Store
+
+# 运行时配置（含自动生成的 token，勿提交）
+server_config.json

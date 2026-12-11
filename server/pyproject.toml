@@ -1,0 +1,27 @@
+[project]
+name = "rttrans-server"
+version = "0.1.0"
+description = "RTtrans 推理服务器: Qwen3-ASR (MLX) + Hy-MT3 (mlx-lm) + silero-vad"
+requires-python = ">=3.12"
+dependencies = [
+    # 推理核心 (M0 冒烟即需要)
+    "mlx-qwen3-asr",       # ASR: Qwen3-ASR 的 MLX 实现
+    "mlx-lm",              # MT : Hy-MT3 MLX 推理 (OpenAI 兼容 server)
+    "onnxruntime",         # VAD: silero-vad ONNX
+    "numpy",
+    # 服务框架 (M1 起)
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic",
+    "soundfile",
+    "soxr",                # 重采样 (MVP 阶段客户端侧也用它)
+    "httpx",               # 调用 mlx-lm server 的异步 HTTP 客户端
+    "websockets",
+]
+
+[project.scripts]
+rttrans-server = "rttrans_server.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
