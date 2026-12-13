@@ -173,10 +173,27 @@ def frames_from_say(text: str, voice: str):
                     p.kill()
 
 
+def _mic_cmd() -> list[str]:
+    """麦克风抓音命令：优先 sox，缺失时回退 ffmpeg(avfoundation)。"""
+    import shutil
+
+    if shutil.which("sox"):
+        return ["sox", "-d", "-t", "s16", "-r", "16000", "-c", "1", "-"]
+    if shutil.which("ffmpeg"):
+        # :0 = 默认麦克风（avfoundation 输入设备号，`ffmpeg -f avfoundation -list_devices -i ""` 可查）
+        # volume=32dB：蓝牙耳麦默认输入音量常极低，抬高增益保证 VAD 能起
+        return ["ffmpeg", "-hide_banner", "-f", "avfoundation", "-i", ":0",
+                "-af", "volume=32dB",
+                "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
+    raise SystemExit(
+        "麦克风抓音需要 sox 或 ffmpeg（brew install sox / brew install ffmpeg）"
+    )
+
+
 def frames_from_mic():
-    """麦克风 16k 推流（sox rec）。"""
-    cmd = ["sox", "-d", "-t", "s16", "-r", "16000", "-c", "1", "-"]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    """麦克风 16k 推流（sox rec / ffmpeg avfoundation）。"""
+    proc = subprocess.Popen(_mic_cmd(), stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL)
     try:
         while True:
             buf = proc.stdout.read(SAMPLES_PER_FRAME * 2)
@@ -193,10 +210,47 @@ def frames_from_mic():
         proc.wait()
 
 
+def frames_from_system(device: str):
+    """系统音频推流：BlackHole 回环（前提：BlackHole 已安装且
+    系统输出已切到它；听声需开多输出或用系统设置切回）。
+
+    -i :device 抓该输入设备的原始输出镜像。
+    """
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        raise SystemExit("sys 模式需要 ffmpeg（brew install ffmpeg）")
+    cmd = ["ffmpeg", "-hide_banner", "-f", "avfoundation", "-i", f":{device}",
+           "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL)
+    try:
+        while True:
+            buf = proc.stdout.read(SAMPLES_PER_FRAME * 2)
+            while buf and len(buf) < SAMPLES_PER_FRAME * 2:
+                more = proc.stdout.read(SAMPLES_PER_FRAME * 2 - len(buf))
+                if not more:
+                    break
+                buf += more
+            if not buf:
+                break
+            yield buf
+    except KeyboardInterrupt:
+        proc.terminate()
+        proc.wait()
+
+
+def list_audio_inputs() -> None:
+    """列出 avfoundation 可用输入设备（帮用户找 BlackHole 编号）。"""
+    subprocess.run(["ffmpeg", "-f", "avfoundation", "-list_devices",
+                    "true", "-i", ""], capture_output=True)
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["file", "say", "mic"])
-    ap.add_argument("source", nargs="?", default="", help="文件路径 / TTS 文本")
+    ap.add_argument("mode", choices=["file", "say", "mic", "sys"])
+    ap.add_argument("source", nargs="?", default="",
+                    help="文件路径 / TTS 文本 / avfoundation 设备号(sys, 缺省 1)")
     ap.add_argument("--uri", default="ws://127.0.0.1:8010/stream")
     ap.add_argument("--token", default="", help="缺省时自动读 server_config.json")
     ap.add_argument("--lang", default="auto")
@@ -224,6 +278,9 @@ async def main() -> None:
         gen = frames_from_file(Path(args.source), "ffmpeg")
     elif args.mode == "say":
         gen = frames_from_say(args.source, args.voice)
+    elif args.mode == "sys":
+        device = args.source or "1"
+        gen = frames_from_system(device)
     else:
         gen = frames_from_mic()
 
