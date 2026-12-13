@@ -1,0 +1,27 @@
+[project]
+name = "rttrans-pymvp"
+version = "0.1.0"
+description = "RTtrans M2 验证客户端: 系统音频回环捕获 + PyQt 悬浮字幕窗"
+requires-python = ">=3.10"
+dependencies = [
+    "websockets>=12",
+    "numpy>=1.26",
+    "soxr>=0.5",
+    "PyQt6>=6.6",
+    # Windows 主场景: WASAPI loopback
+    "PyAudioWPatch>=0.2.12; sys_platform == 'windows'",
+    # 跨平台调试源（macOS 上配 BlackHole / 麦克风）
+    "sounddevice>=0.4.6",
+    # macOS 点击穿透需要 NSWindow.setIgnoresMouseEvents
+    "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pymvp"]
+
+[project.scripts]
+pymvp = "pymvp.__main__:main"
